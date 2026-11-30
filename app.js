@@ -1,11 +1,31 @@
-import { store, loadLocal, saveSettings, addTx, updateTx, deleteTx, uid, initFirebase, reimportHistory } from './store.js?v=148';
-import { TRANSFERS } from './defaults.js?v=148';
-import { round, ymd, parseYmd, addDays, weekStart, monthStats, weekStats, weekPaidState, standardWeek, weeklyGoal, planTxsFor, afterReset, splitPct, paydaysInMonth, billsTotal, firstTotal, billAmount, categoryAvg, categoryBudget, cardBalance, cardDetail, cycleWindow, rollCardBaseline, billsProjection, cardPlan, paymentSchedule, nextPayday, weekPlan, monthlyIncome, trends, loanStats, investFV, addMonthsYmd, txNet } from './calc.js?v=148';
+import { store, loadLocal, saveSettings, addTx, updateTx, deleteTx, uid, initFirebase, reimportHistory } from './store.js?v=149';
+import { TRANSFERS } from './defaults.js?v=149';
+import { round, ymd, parseYmd, addDays, weekStart, monthStats, weekStats, weekPaidState, standardWeek, weeklyGoal, planTxsFor, afterReset, splitPct, paydaysInMonth, billsTotal, firstTotal, billAmount, categoryAvg, categoryBudget, cardBalance, cardDetail, cycleWindow, rollCardBaseline, billsProjection, cardPlan, paymentSchedule, nextPayday, weekPlan, monthlyIncome, trends, loanStats, investFV, addMonthsYmd, txNet } from './calc.js?v=149';
 
 const $ = (s) => document.querySelector(s);
 // Condense the title bar once the page has moved. Kept on <body> so a
 // re-render of the header never loses it, and read inside rAF so a scroll
 // never does layout work on the event itself.
+// A position:fixed overlay is laid out against the LAYOUT viewport, so the
+// moment you pinch-zoom it sits somewhere you cannot pan to and the sheet is
+// stuck off-screen. Track the visual viewport instead and the sheet always
+// covers exactly what you can see. At scale 1 these are the layout viewport to
+// the pixel, so nothing changes until you zoom — or until the on-screen
+// keyboard shrinks the view, which had the same effect.
+const vvp = window.visualViewport;
+function trackViewport() {
+  const r = document.documentElement.style;
+  r.setProperty('--vv-x', vvp.offsetLeft + 'px');
+  r.setProperty('--vv-y', vvp.offsetTop + 'px');
+  r.setProperty('--vv-w', vvp.width + 'px');
+  r.setProperty('--vv-h', vvp.height + 'px');
+}
+if (vvp) {
+  trackViewport();
+  vvp.addEventListener('resize', trackViewport, { passive: true });
+  vvp.addEventListener('scroll', trackViewport, { passive: true });
+}
+
 let scrollTick = false;
 addEventListener('scroll', () => {
   if (scrollTick) return;
@@ -258,12 +278,12 @@ function home() {
 
   const estIncome = monthlyIncome(s, ui.month);
   const neutralBar = (name, act) => act === 'goto' || name === 'Income' || name === 'Savings';
-  const moneyRow = (emoji, name, spent, total, act, id, hasBudget, open = false) => {
+  const moneyRow = (emoji, name, spent, total, act, id, hasBudget, open = false, sub = '') => {
     const inner = hasBudget
       ? `<div class="row"><span class="n">${esc(name)}</span><span class="a">${money(spent)} / ${money(total)}</span></div>
          <div class="bar ${neutralBar(name, act) ? '' : barClass(spent, total)}"><i style="width:${pct(spent, total)}%"></i></div>`
       : `<div class="row"><span class="n">${esc(name)}</span><span class="a">${money(spent)} spent</span></div>`;
-    return `<button class="cat ${open ? 'open' : ''}" data-act="${act}" data-id="${esc(id)}"><div class="emoji">${emoji}</div><div class="body">${inner}</div><span class="chev">${icon('right')}</span></button>`;
+    return `<button class="cat ${open ? 'open' : ''}" data-act="${act}" data-id="${esc(id)}"><div class="emoji">${emoji}</div><div class="body">${inner}${sub}</div><span class="chev">${icon('right')}</span></button>`;
   };
   // "Other" is the weekly-spending pool: the weekly budget (standard, ignoring any
   // card adjustment) minus the budgets of weekly categories that have their own
@@ -325,7 +345,7 @@ function home() {
     ...s.categories.filter((c) => !rolledIds.has(c.id)).map((c) => { const bud = cb(c); return exRow(glyph(c), c.name, ms.byCat[c.id], bud, c.id, bud > 0); }),
     otherRow,
     exRow(icon('coins'), 'Savings', ms.savingsIn, savingsTarget, 'savings', savingsTarget > 0, true),
-    moneyRow(icon('landmark'), 'Bills account', ms.billsIn, ms.billsTotal, 'goto', 'plan', true)
+    billsAcctRow(moneyRow)
   ].join('');
 
   return `${header('Budget')}
@@ -360,6 +380,22 @@ function txRow(t, grouped) {
     <button class="selbox${picked ? ' on' : ''}" data-act="tx-toggle" data-id="${esc(t.id)}" aria-pressed="${picked}" aria-label="Select for total"></button>
     <button class="tx-main" data-act="tx" data-id="${esc(t.id)}"><div class="emoji">${ico}</div>
     <div class="body"><div class="t">${esc(label)}${ccDot}</div><div class="s">${grouped === true ? (sub ? esc(sub) : dateStr) : (sub ? esc(sub) + ' · ' : '') + dateStr}</div></div>${amt}<span class="chev">${icon('right')}</span></button></div>`;
+}
+
+// The Home row for the bills account. "Transferred this month / monthly total"
+// was the wrong pair of numbers: what you need to know is how full the account
+// is against what is about to leave it, and how much short of the 1st you are.
+function billsAcctRow(moneyRow) {
+  const bp = billsProjection(S(), store.txs, new Date());
+  const by = tightDate(parseYmd(bp.firstDue));
+  const sub = !bp.hasBal
+    ? `<div class="catsub">Add your balance to track this</div>`
+    : bp.covered
+      ? `<div class="catsub good">${icon('check')}Covered through ${by}${bp.surplus > 0.005 ? ` · ${money(bp.surplus)} to spare` : ''}</div>`
+      : `<div class="catsub bad">${icon('alert')}<b>${money(bp.shortfall)} short</b> by ${by}${
+          bp.fridays > 0 ? ` · ${money(bp.weeklyNeeded)} a week` : ''}</div>`;
+  return moneyRow(icon('landmark'), 'Bills account', bp.hasBal ? bp.bal : 0, bp.upcoming,
+    'goto', 'plan', bp.hasBal && bp.upcoming > 0.005, false, sub);
 }
 
 function billsAcctCard(s, now = new Date()) {
@@ -787,7 +823,9 @@ function planTab() {
   const sec = (title, body, open = false) => `<details class="psec" ${openAttr('psec-' + title.replace(/[^a-z]/gi, '').slice(0, 20), open)}><summary><span class="psec-t">${title}</span><span class="psec-caret">${icon('right')}</span></summary><div class="psec-body">${body}</div></details>`;
   const billsAcctBody = billsAcctCard(s) + `<button class="btn block" data-act="log-xfer" data-id="bills" style="margin-top:8px">+ Log a transfer to the bills account</button>`;
   // Bare, the row looked unfinished next to the three that carry a figure.
-  const baTag = bt.hasBal ? (bt.covered ? ' · covered' : ' · short ' + money(bt.shortfall)) : ' · add your balance';
+  const baTag = !bt.hasBal ? ' · add your balance'
+    : bt.covered ? ' · covered through ' + tightDate(parseYmd(bt.firstDue))
+    : ` · ${money(bt.shortfall)} short by ${tightDate(parseYmd(bt.firstDue))}`;
 
   return `${header('Plan', false)}
     ${sec("This week's plan", plannerBody, true)}
@@ -1119,7 +1157,7 @@ async function bankAuto() {
   }
   render();
 }
-const bankMod = async () => (bank ||= await import('./bank.js?v=148'));
+const bankMod = async () => (bank ||= await import('./bank.js?v=149'));
 
 async function bankRun(key, fn) {
   bankUI.busy = key; bankUI.err = ''; render();
@@ -1687,6 +1725,7 @@ function drawPending() {
       : 'Nothing waiting. Card purchases land here on their own; add a price now and finish it later.'}</p>
     ${rows}
     <button class="btn block" data-act="track-later" style="margin-top:12px">+ Note a price for later</button>
+    ${pend.length ? `<button class="btn block danger" data-act="pending-clear" style="margin-top:8px">${icon('trash')}Discard all ${pend.length}</button>` : ''}
     <button class="btn block" data-act="sheet-close" style="margin-top:8px">Done</button></div>`;
   $('#sheet').className = 'sheet';
 }
@@ -2278,6 +2317,16 @@ async function ignoreMerchant(it) {
   if ((S().pending || []).length) openPending(); else closeSheet();
   toast(`Ignoring ${it.note} from now on`);
 }
+async function discardAllLoose() {
+  const n = (S().pending || []).length;
+  if (!n) return;
+  if (!await confirmDlg(`Discard all ${n} loose log${n === 1 ? '' : 's'}?`,
+    "They are dropped without being logged and they won't come back. Anything already in your activity stays where it is.",
+    { cta: `Discard all ${n}` })) return;
+  S().pending = [];
+  saveSettings(); render(); closeSheet();
+  toast(`Discarded ${n} loose log${n === 1 ? '' : 's'}`);
+}
 async function discardLoose(id) {
   if (!await confirmDlg('Discard this one?', "It is dropped without being logged, and it won't come back.", { cta: 'Discard' })) return;
   S().pending = (S().pending || []).filter((x) => x.id !== id);
@@ -2580,6 +2629,7 @@ document.addEventListener('click', (e) => {
       return ignoreMerchant(it);
     }
     case 'pending-del': return discardLoose(id);
+    case 'pending-clear': return discardAllLoose();
     case 'plan-week': {
       const d = +id;
       ui.weekOff = d === 0 ? 0 : (ui.weekOff || 0) + d;

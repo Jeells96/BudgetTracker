@@ -187,6 +187,12 @@ body.scrolled .apptop .sub { height:0; opacity:0; overflow:hidden; margin:0; }
    instead of doubling the row's height. */
 .cat .row .n { font-weight:550; letter-spacing:-.005em; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .cat .row .a { color:var(--muted); font-size:.76rem; letter-spacing:-.005em; white-space:nowrap; flex:none; }
+.catsub { display:flex; align-items:center; gap:6px; margin-top:7px; font-size:.78rem;
+  font-weight:500; color:var(--muted); }
+.catsub .ic { width:14px; height:14px; stroke-width:2.1; flex:none; vertical-align:0; }
+.catsub b { font-weight:700; }
+.catsub.good { color:var(--good); } .catsub.bad { color:var(--bad); }
+
 .cat .chev, .tx .chev, .loose .chev { color:var(--muted); opacity:.5; align-self:center;
   display:inline-flex; transition:transform .18s; }
 .chev .ic, .psec-caret .ic, .caret .ic { width:15px; height:15px; stroke-width:2.2; vertical-align:0; }
@@ -255,7 +261,12 @@ body.scrolled .apptop .sub { height:0; opacity:0; overflow:hidden; margin:0; }
 .loose-row:first-of-type { border-top:0; }
 .loose { flex:1; min-width:0; display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:none; padding:13px 0; }
 .loose .body { flex:1; min-width:0; }
-.loose .t, .loose .s { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* A bank's merchant string is long and the end of it is often the useful part,
+   so the title wraps to a second line instead of ellipsizing — which is what
+   made people pinch-zoom this sheet looking for the rest of it. */
+.loose .t { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+  overflow:hidden; overflow-wrap:anywhere; }
+.loose .s { display:flex; flex-wrap:wrap; align-items:center; gap:0 5px; }
 .loose .t { font-weight:600; } .loose .s { font-size:.78rem; color:var(--muted); }
 .loose .chev { margin-left:auto; }
 
@@ -634,11 +645,17 @@ hr.sep { border:0; border-top:1px solid var(--hair); margin:18px 0; }
 .ovtag { font-size:.66rem; color:var(--muted); flex:none; }
 
 /* ---------- sheets ---------- */
-.sheet { position:fixed; inset:0; z-index:60; background:rgba(10,11,12,.42);
+/* Sized and placed from the visual viewport rather than the layout one, so a
+   pinch-zoom (or the on-screen keyboard) cannot leave the sheet somewhere you
+   are unable to pan to. The fallbacks are the layout viewport, which is what
+   these resolve to at scale 1 anyway. */
+.sheet { position:fixed; inset:auto; top:var(--vv-y, 0); left:var(--vv-x, 0);
+  width:var(--vv-w, 100%); height:var(--vv-h, 100%);
+  z-index:60; background:rgba(10,11,12,.42);
   display:flex; align-items:flex-end; justify-content:center; animation:fade .2s; }
 .panel { background:var(--surface); width:100%; max-width:560px; border-radius:var(--r3) var(--r3) 0 0;
   padding:0 18px calc(20px + env(safe-area-inset-bottom)); animation:up .26s cubic-bezier(.3,.9,.3,1);
-  max-height:92vh; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; }
+  max-height:92%; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; }
 .panel > .head { position:sticky; top:0; z-index:6; background:var(--surface); display:flex; align-items:center;
   justify-content:space-between; margin:0 -18px 10px; padding:15px 18px 11px; border-bottom:1px solid var(--hair); }
 .panel .head button { width:38px; height:38px; border-radius:999px; font-size:1.1rem; color:var(--muted); display:grid; place-items:center; }
@@ -648,7 +665,7 @@ hr.sep { border:0; border-top:1px solid var(--hair); margin:18px 0; }
 .sheet.page .panel { height:100%; max-height:100%; border-radius:0; animation:fade .2s; }
 /* Vertical only: a sideways scroller here traps panning once you've zoomed in,
    and this rule comes after .panel so it would otherwise undo that fix. */
-.sheet-page { max-height:92vh; overflow-y:auto; overflow-x:hidden; }
+.sheet-page { max-height:100%; overflow-y:auto; overflow-x:hidden; }
 .backbtn { font-weight:600; color:var(--accent); font-size:1.2rem; width:38px; display:inline-flex; align-items:center; justify-content:center; }
 .amount { text-align:center; font-size:2.7rem; font-weight:700; margin:10px 0 18px; letter-spacing:-.03em; }
 .amount.zero { color:var(--muted); }
@@ -742,10 +759,12 @@ nav#tabs button.on { background:var(--accent); color:var(--accent-ink); }
 @keyframes sheen { 100% { transform:translateX(100%); } }
 
 /* ---------- dialogs ---------- */
-.dialog { position:fixed; inset:0; z-index:90; display:grid; place-items:center; padding:20px; }
+.dialog { position:fixed; inset:auto; top:var(--vv-y, 0); left:var(--vv-x, 0);
+  width:var(--vv-w, 100%); height:var(--vv-h, 100%);
+  z-index:90; display:grid; place-items:center; padding:20px; }
 .dlg-scrim { position:absolute; inset:0; background:rgba(8,16,26,.5); animation:fade .18s; }
 @media (prefers-color-scheme: dark) { .dlg-scrim { background:rgba(0,0,0,.62); } }
-.dlg-card { position:relative; width:100%; max-width:380px; background:var(--surface);
+.dlg-card { position:relative; width:100%; max-width:min(380px, 100%); min-width:0; background:var(--surface);
   border:1px solid var(--hair); border-radius:var(--r2); padding:20px; box-shadow:var(--lift);
   animation:pop .18s cubic-bezier(.2,.9,.3,1); }
 .dlg-t { font-size:1.05rem; font-weight:700; letter-spacing:-.012em; }
@@ -754,8 +773,8 @@ nav#tabs button.on { background:var(--accent); color:var(--accent-ink); }
 .dlg-f > span { display:block; font-size:.66rem; font-weight:700; text-transform:uppercase;
   letter-spacing:.08em; color:var(--muted); margin-bottom:6px; }
 .dlg-f .sheet-input { margin:0; }
-.dlg-a { display:flex; gap:10px; margin-top:18px; }
-.dlg-a .btn { flex:1; }
+.dlg-a { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+.dlg-a .btn { flex:1 1 118px; min-width:0; }
 .btn.danger.solid { background:var(--bad); border-color:var(--bad); color:#fff; font-weight:600; }
 @keyframes pop { from { transform:translateY(10px) scale(.98); opacity:0 } }
 
